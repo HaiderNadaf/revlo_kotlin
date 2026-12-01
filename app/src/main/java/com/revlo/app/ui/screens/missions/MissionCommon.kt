@@ -42,6 +42,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.revlo.app.MainActivity
+import com.revlo.app.RevloApp
+import kotlinx.coroutines.launch
 import com.revlo.app.alarm.AlarmRingService
 import com.revlo.app.ui.KeepScreenOn
 import com.revlo.app.ui.components.InkBadge
@@ -68,8 +70,15 @@ fun DismissalGuard(isDismissal: Boolean) {
     BackHandler(enabled = isDismissal) { /* blocked until the mission is done */ }
 }
 
-/** Stops the ringing — call the instant the mission completes. */
-fun silenceAlarm(context: Context) = AlarmRingService.stop(context)
+/**
+ * The mission is complete: stop the ringing and release the app (the active-mission
+ * record is what forces every app open onto the mission). Call exactly once, on success.
+ */
+fun silenceAlarm(context: Context) {
+    AlarmRingService.stop(context)
+    val graph = (context.applicationContext as RevloApp).graph
+    graph.scope.launch { graph.settings.clearActiveAlarm() }
+}
 
 /** After a dismissal, stop drawing over the lock screen. */
 fun releaseLockScreen(context: Context) {

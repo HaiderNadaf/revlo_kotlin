@@ -23,9 +23,12 @@ data class AlarmDiagnostics(
     val fullScreenAllowed: Boolean,
     /** This OEM has an Autostart / background-start page (Vivo, Oppo, Xiaomi…). */
     val hasOemAutostart: Boolean,
+    /** "Display over other apps": lets the ringing alarm open the mission directly. */
+    val overlayAllowed: Boolean,
 ) {
     /** The ones the pre-first-alarm gate requires. Autostart can't be read, so it never blocks. */
-    val requiredMet get() = notificationsAllowed && exactAlarmAllowed && !batteryOptimized && fullScreenAllowed
+    val requiredMet get() =
+        notificationsAllowed && exactAlarmAllowed && !batteryOptimized && fullScreenAllowed && overlayAllowed
 }
 
 /**
@@ -44,7 +47,13 @@ object Reliability {
             batteryOptimized = !pm.isIgnoringBatteryOptimizations(context.packageName),
             fullScreenAllowed = Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent(),
             hasOemAutostart = needsAutostart(),
+            overlayAllowed = Settings.canDrawOverlays(context),
         )
+    }
+
+    /** "Display over other apps" toggle for Revlo. */
+    fun openOverlaySettings(context: Context) {
+        if (!launch(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri(context)))) openAppSettings(context)
     }
 
     private fun pkgUri(context: Context) = Uri.parse("package:${context.packageName}")

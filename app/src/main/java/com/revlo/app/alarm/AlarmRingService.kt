@@ -101,7 +101,11 @@ class AlarmRingService : Service() {
                 return@launch
             }
 
-            if (!test) _ringing.value = alarmId
+            if (!test) {
+                _ringing.value = alarmId
+                // Remember the unfinished mission so the app always opens it until done.
+                withContext(Dispatchers.IO) { graph.settings.setActiveAlarm(alarmId) }
+            }
             val title = if (test) "⏰ Revlo test alarm" else alarm!!.label.ifBlank { "Wake up" }
             val full = buildNotification(alarmId, title, test)
             current = full
@@ -109,6 +113,22 @@ class AlarmRingService : Service() {
 
             startSound(alarm?.sound ?: AlarmSound.DEFAULT, lockVolume = !test)
             if (test || alarm!!.vibrate) startVibration()
+
+            // Backup path: with "Display over other apps", open the mission directly.
+            // The full-screen notification alone fails when notifications are off,
+            // and some OEMs (Vivo, Xiaomi) block it unless pop-ups are allowed.
+            if (!test && Settings.canDrawOverlays(this@AlarmRingService)) {
+                try {
+                    startActivity(
+                        Intent(this@AlarmRingService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            .putExtra(MainActivity.EXTRA_ALARM_ID, alarmId),
+                    )
+                    Log.d(TAG, "opened mission directly (overlay permission)")
+                } catch (e: Exception) {
+                    Log.w(TAG, "direct launch failed; relying on full-screen notification", e)
+                }
+            }
 
             if (test) {
                 // Never ring forever — the test stops on its own after 60s.

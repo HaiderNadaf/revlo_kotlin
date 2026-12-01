@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: adb hook to fire a real alarm for testing. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".DebugAlarmReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.revlo.app.DEBUG_RING" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

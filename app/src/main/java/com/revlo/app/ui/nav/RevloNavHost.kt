@@ -65,19 +65,25 @@ fun RevloNavHost() {
         graph.settings.onboardingSeen(auth.userId ?: "-")
     }.collectAsState(initial = null)
     val pendingAlarm by graph.pendingAlarm.collectAsState()
+    val ringing by AlarmRingService.ringing.collectAsState()
+    val activeAlarm by graph.settings.activeAlarm.collectAsState(initial = null)
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
+    val routeAlarmId = backStack?.arguments?.getString("alarmId")
 
     var splashDone by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { delay(SPLASH_MIN_MS); splashDone = true }
 
     val settled = auth.ready && splashDone && (!auth.isSignedIn || onboardingSeen != null)
 
+    /** The alarm whose mission must be finished before the app can be used. */
+    val forcedAlarm = ringing ?: activeAlarm ?: pendingAlarm
+
     // Gate: signed out → auth, signed in first time → onboarding, otherwise → app.
-    LaunchedEffect(settled, auth.isSignedIn, onboardingSeen, route) {
+    LaunchedEffect(settled, auth.isSignedIn, onboardingSeen, route, forcedAlarm) {
         if (!settled || route == null) return@LaunchedEffect
-        // A ringing alarm outranks routing — never pull the user off a mission.
-        if (route == Routes.MISSION) return@LaunchedEffect
+        // An unfinished alarm mission outranks everything — never route away from it.
+        if (forcedAlarm != null || route == Routes.MISSION) return@LaunchedEffect
         // Password reset signs in (recovery session) before the new password is set.
         if (route == Routes.FORGOT) return@LaunchedEffect
 
@@ -90,22 +96,24 @@ fun RevloNavHost() {
         if (target != null) nav.resetTo(target)
     }
 
-    // A ringing alarm → open its mission directly (it's the only way to turn it off).
-    LaunchedEffect(settled, pendingAlarm) {
-        val id = pendingAlarm ?: return@LaunchedEffect
-        if (!settled) return@LaunchedEffect
+    // An unfinished alarm → its mission is the ONLY screen, every time the app is
+    // open, until the mission is completed. Nothing else is left on the back stack.
+    LaunchedEffect(settled, forcedAlarm, route, routeAlarmId) {
+        val id = forcedAlarm ?: return@LaunchedEffect
+        if (!settled || route == null) return@LaunchedEffect
         graph.pendingAlarm.value = null
-        val current = nav.currentBackStackEntry
-        if (current?.destination?.route == Routes.MISSION && current.arguments?.getString("alarmId") == id) return@LaunchedEffect
+        if (route == Routes.MISSION && routeAlarmId == id) return@LaunchedEffect
 
         val alarm = graph.alarmRepository.get(id)
         if (alarm == null) {
-            // Deleted between ringing and opening — nothing to complete, so silence it.
+            // Deleted between ringing and opening — nothing to complete, so release it.
             Log.w("RevloNav", "alarm $id not found; stopping ring")
             AlarmRingService.stop(nav.context)
+            graph.settings.clearActiveAlarm()
             return@LaunchedEffect
         }
-        nav.navigate(Routes.mission(alarm.mission, alarm.id, alarm.goal())) { launchSingleTop = true }
+        Log.d("RevloNav", "forcing mission ${alarm.mission.key} for alarm $id (was on $route)")
+        nav.resetTo(Routes.mission(alarm.mission, alarm.id, alarm.goal()))
     }
 
     NavHost(

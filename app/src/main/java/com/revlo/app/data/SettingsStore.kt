@@ -28,7 +28,27 @@ class SettingsStore(private val context: Context) {
     private val kGuest = booleanPreferencesKey("guest")
     private val kLastScheduledOwner = stringPreferencesKey("last_scheduled_owner")
     private val kAutostartConfirmed = booleanPreferencesKey("autostart_confirmed")
+    private val kActiveAlarm = stringPreferencesKey("active_alarm")
+    private val kActiveAlarmAt = androidx.datastore.preferences.core.longPreferencesKey("active_alarm_at")
     private fun kOnboarding(owner: String) = booleanPreferencesKey("onboarding_seen_$owner")
+
+    /**
+     * The alarm whose mission is still unfinished. Set when it rings, cleared only
+     * when the mission is completed — while set, the app always opens that mission.
+     * Expires after 12h so a stale record (e.g. after a reboot) can't lock the app forever.
+     */
+    val activeAlarm: Flow<String?> = ds.data.map { p ->
+        val id = p[kActiveAlarm]
+        val at = p[kActiveAlarmAt] ?: 0L
+        if (id != null && System.currentTimeMillis() - at < 12 * 60 * 60 * 1000L) id else null
+    }
+
+    suspend fun setActiveAlarm(id: String) = ds.edit {
+        it[kActiveAlarm] = id
+        it[kActiveAlarmAt] = System.currentTimeMillis()
+    }
+
+    suspend fun clearActiveAlarm() = ds.edit { it.remove(kActiveAlarm); it.remove(kActiveAlarmAt) }
 
     val user: Flow<LocalUser?> = ds.data.map { p ->
         p[kUserId]?.let { LocalUser(it, p[kUserEmail], p[kUserName]) }

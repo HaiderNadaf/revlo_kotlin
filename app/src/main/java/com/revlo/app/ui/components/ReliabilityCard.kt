@@ -90,6 +90,9 @@ fun ReliabilityCard(hideTest: Boolean = false, onRequiredMet: (Boolean) -> Unit 
                 Reliability.openFullScreenSettings(context)
             })
         }
+        add(ReliabilityRow("overlay", "Display over other apps", "Opens your mission the moment the alarm rings.", diag.overlayAllowed, true) {
+            Reliability.openOverlaySettings(context)
+        })
         add(ReliabilityRow("battery", "Unrestricted battery", "Stops the phone from killing alarms in the background.", !diag.batteryOptimized, true) {
             Reliability.openBatterySettings(context)
         })
