@@ -189,21 +189,34 @@ class AlarmRingService : Service() {
         previousAlarmVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
         runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, max, 0) }
 
-        try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ALARM)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
-                setDataSource(this@AlarmRingService, Uri.parse("android.resource://$packageName/${sound.res}"))
-                isLooping = true
-                prepare()
-                start()
+        // Try the bundled tone first; if this phone refuses it, fall back to the
+        // system's own alarm tone so the alarm is never silent.
+        val sources = listOfNotNull(
+            Uri.parse("android.resource://$packageName/${sound.res}"),
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM),
+            android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE),
+        )
+        for (uri in sources) {
+            try {
+                player = MediaPlayer().apply {
+                    setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ALARM)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    setDataSource(this@AlarmRingService, uri)
+                    isLooping = true
+                    prepare()
+                    start()
+                }
+                Log.d(TAG, "ringing with $uri at alarm volume $max/$max")
+                break
+            } catch (e: Exception) {
+                Log.e(TAG, "could not play $uri", e)
+                player?.release()
+                player = null
             }
-        } catch (e: Exception) {
-            Log.e(TAG, "could not play alarm sound", e)
         }
 
         // Pin the alarm volume at max: any attempt to turn it down is undone.

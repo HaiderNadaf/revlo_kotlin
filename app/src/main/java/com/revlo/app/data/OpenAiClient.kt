@@ -202,18 +202,40 @@ class OpenAiClient {
             }
         })
         val o = r.value ?: return AiResult(null, r.error)
-        val repsEl: JsonElement = o["reps"] ?: return AiResult(null, AiError.BAD_RESPONSE)
-        val reps = repsEl.jsonPrimitive.doubleOrNull ?: return AiResult(null, AiError.BAD_RESPONSE)
-        val valid = o["valid"]?.jsonPrimitive?.booleanOrNull != false
-        val person = o["personVisible"]?.jsonPrimitive?.booleanOrNull == true || (valid && reps > 0)
+        // The model only LABELS each frame; the app counts the reps itself, so the
+        // model can never "estimate" reps that didn't happen.
+        val labels = (o["positions"] as? JsonArray)
+            ?.map { it.jsonPrimitive.contentOrNull?.lowercase()?.trim() ?: "none" }
+            ?: return AiResult(null, AiError.BAD_RESPONSE)
+        val person = o["personVisible"]?.jsonPrimitive?.booleanOrNull == true
+        val inPosition = o["inPushupPosition"]?.jsonPrimitive?.booleanOrNull == true
+        val valid = person && inPosition
+        val reps = if (valid) countReps(labels) else 0
         val out = PushupAnalysis(
-            reps = if (!valid) 0 else maxOf(0, reps.roundToInt()),
+            reps = reps,
             valid = valid,
             personVisible = person,
             feedback = o["feedback"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
-        Log.d(TAG, "pushup AI → $out")
+        Log.d(TAG, "pushup AI labels=$labels → $out")
         return AiResult(out, AiError.OK)
+    }
+
+    /**
+     * One rep = UP, then at least one DOWN, then UP again. "none" frames (no person,
+     * blurry, unsure) break the chain — a rep must be seen start to finish.
+     */
+    private fun countReps(labels: List<String>): Int {
+        var reps = 0
+        var state = 0 // 0 = waiting for UP, 1 = seen UP, 2 = seen UP→DOWN
+        for (l in labels) {
+            state = when (l) {
+                "up" -> { if (state == 2) reps++; 1 }
+                "down" -> if (state >= 1) 2 else 0
+                else -> 0
+            }
+        }
+        return reps
     }
 
     companion object {
@@ -227,17 +249,19 @@ class OpenAiClient {
                 "\"facts\": [{\"label\": string, \"value\": string}]} with 3-6 facts. Values stay under 20 characters."
 
         private const val PUSHUP_PROMPT =
-            "You are a push-up counter watching a front camera. The frames are in time order, " +
-                "about 0.8 seconds apart, sampled from one continuous set. Reply as JSON: " +
-                "{\"reps\": integer, \"valid\": boolean, \"personVisible\": boolean, \"feedback\": string (max 10 words)}. " +
-                "reps = your best estimate of how many push-ups the person did across these frames. " +
-                "Look at how the body height / elbow bend changes between frames: each time the torso " +
-                "goes DOWN toward the floor and back UP counts as one push-up. Count generously — if the " +
-                "body clearly rises and falls across the sequence, estimate the number of cycles rather " +
-                "than returning 0. Only return 0 if the body does not move at all. " +
-                "personVisible = true if a real person in a push-up/plank position is in frame. " +
-                "valid = true unless it is obviously a static photo, a screen, or a picture of a person. " +
-                "feedback = a short posture note: e.g. \"Good depth, back flat\", \"Go lower\", \"Keep hips up\". " +
-                "If no person, feedback = \"Get your whole body in view\"."
+            "You verify push-ups for an alarm app. People will try to cheat, so be strict. " +
+                "The images are camera frames in time order, about 0.8 seconds apart. Reply as JSON: " +
+                "{\"positions\": [string, one per frame, in order], \"personVisible\": boolean, " +
+                "\"inPushupPosition\": boolean, \"feedback\": string (max 10 words)}. " +
+                "For EACH frame give exactly one label: " +
+                "\"up\" = a real person in a plank with arms straight, body raised off the floor; " +
+                "\"down\" = the same person with elbows clearly bent and chest close to the floor; " +
+                "\"none\" = anything else: no person, only part of a body, standing, sitting, kneeling, " +
+                "lying flat without arms supporting, a photo or screen, blurry, dark, or you are unsure. " +
+                "When in doubt, use \"none\". Never guess or fill in frames from context. " +
+                "The positions array MUST have exactly one entry per image. " +
+                "personVisible = true only if a real person is clearly visible. " +
+                "inPushupPosition = true only if that person is actually in a push-up position in most frames. " +
+                "feedback = one short, specific note, e.g. \"Go lower\", \"Keep hips up\", \"Get your whole body in view\"."
     }
 }

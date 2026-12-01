@@ -73,6 +73,28 @@ private val FRAME_COUNT = ((RECORD_SECONDS * 1000) / FRAME_INTERVAL_MS).toInt() 
 
 private enum class Stage { INTRO, RECORDING, ANALYZING, RESULT }
 
+/** Frame pairs that must show real change before a round is even sent to the AI. */
+private const val MIN_MOVING_PAIRS = 3
+/** Mean per-pixel brightness change (0-255) that counts as movement, above camera noise. */
+private const val MOTION_THRESHOLD = 10
+
+/** A tiny 24×24 brightness grid of a frame, for cheap on-phone motion checks. */
+private fun lumaSignature(bitmap: android.graphics.Bitmap): IntArray {
+    val small = android.graphics.Bitmap.createScaledBitmap(bitmap, 24, 24, true)
+    val px = IntArray(24 * 24)
+    small.getPixels(px, 0, 24, 0, 0, 24, 24)
+    return IntArray(px.size) { i ->
+        val c = px[i]
+        (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000
+    }
+}
+
+/** How many consecutive frame pairs changed noticeably (a still scene scores ~0). */
+private fun movingPairs(signatures: List<IntArray>): Int =
+    signatures.zipWithNext().count { (a, b) ->
+        a.indices.sumOf { kotlin.math.abs(a[it] - b[it]) } / a.size >= MOTION_THRESHOLD
+    }
+
 /**
  * Push-ups, verified by AI: record 15s from the front camera, send the frame
  * sequence to OpenAI (via the Supabase proxy), add the counted reps, repeat
@@ -117,12 +139,27 @@ fun PushupMission(alarmId: String?, goalArg: Int, onDone: () -> Unit) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
 
             val frames = mutableListOf<String>()
+            val signatures = mutableListOf<IntArray>()
             for (i in 0 until FRAME_COUNT) {
                 delay(FRAME_INTERVAL_MS)
                 remaining = maxOf(RECORD_SECONDS - (((i + 1) * FRAME_INTERVAL_MS) / 1000).toInt(), 0)
-                imageCapture.captureShot()?.let { frames += it.base64 }
+                imageCapture.captureShot()?.let {
+                    frames += it.base64
+                    signatures += lumaSignature(it.bitmap)
+                }
             }
-            Log.d("RevloPushup", "captured ${frames.size}/$FRAME_COUNT frames → analyzing")
+            val moving = movingPairs(signatures)
+            Log.d("RevloPushup", "captured ${frames.size}/$FRAME_COUNT frames, moving pairs=$moving")
+
+            // Anti-cheat, on the phone: if the picture barely changes, nobody is doing
+            // push-ups — score 0 without asking the AI (which can't then invent reps).
+            if (frames.size < FRAME_COUNT / 2 || moving < MIN_MOVING_PAIRS) {
+                error = if (frames.size < FRAME_COUNT / 2) "The camera didn't capture enough. Try again."
+                else "No movement seen. Put the phone to your SIDE so it sees you go down and up."
+                lastGained = 0
+                stage = Stage.RESULT
+                return@launch
+            }
             stage = Stage.ANALYZING
 
             val result = graph.ai.analysePushupFrames(frames)

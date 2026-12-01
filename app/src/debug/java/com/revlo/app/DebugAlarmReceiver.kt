@@ -36,9 +36,18 @@ class DebugAlarmReceiver : BroadcastReceiver() {
                     label = "Debug ${mission.label}", mission = mission, difficulty = Difficulty.EASY,
                     sound = AlarmSound.DEFAULT, snoozeMinutes = 0, vibrate = true, createdAt = System.currentTimeMillis(),
                 )
-                graph.db.alarms().upsert(alarm.toEntity(GUEST_ID))
-                Log.d("RevloDebug", "firing debug alarm $id")
-                AlarmRingService.start(context, id, test = false)
+                if (intent.getBooleanExtra("schedule", false)) {
+                    // Real path: a one-time alarm at the next minute, through AlarmManager.
+                    val at = java.time.LocalDateTime.now().plusSeconds(70)
+                    val real = alarm.copy(hour = at.hour, minute = at.minute, days = emptySet())
+                    graph.db.alarms().upsert(real.toEntity(GUEST_ID))
+                    val exact = graph.scheduler.schedule(real)
+                    Log.d("RevloDebug", "scheduled $id for ${at.hour}:${at.minute} exact=$exact")
+                } else {
+                    graph.db.alarms().upsert(alarm.toEntity(GUEST_ID))
+                    Log.d("RevloDebug", "firing debug alarm $id")
+                    AlarmRingService.start(context, id, test = false)
+                }
             } finally {
                 pending.finish()
             }
