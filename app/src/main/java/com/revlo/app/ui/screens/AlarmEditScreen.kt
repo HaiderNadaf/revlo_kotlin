@@ -66,6 +66,7 @@ import com.revlo.app.ui.LocalGraph
 import com.revlo.app.ui.components.Eyebrow
 import com.revlo.app.ui.components.MissionSheet
 import com.revlo.app.ui.components.ReliabilityCard
+import com.revlo.app.ui.components.allReliabilityMet
 import com.revlo.app.ui.components.RevloButton
 import com.revlo.app.ui.components.Segmented
 import com.revlo.app.ui.components.SoundSheet
@@ -148,13 +149,11 @@ fun AlarmEditScreen(alarmId: String?, onClose: () -> Unit) {
     }
 
     fun save() {
-        // Before the FIRST alarm, make sure the required permissions are on —
-        // otherwise it silently won't ring. Gates alarm creation only.
-        if (!isExisting && alarms.isEmpty() && !Reliability.diagnostics(context).requiredMet) {
-            showGate = true
-            return
+        // No alarm can be saved until EVERY Alarm reliability item is done —
+        // otherwise it may silently not ring (see allReliabilityMet).
+        scope.launch {
+            if (allReliabilityMet(context, graph.settings)) runSave() else showGate = true
         }
-        runSave()
     }
 
     Column(Modifier.fillMaxSize().background(Palette.bg).systemBarsPadding().imePadding()) {
@@ -370,6 +369,7 @@ private fun InfoDialog(title: String, text: String, onDismiss: () -> Unit) {
  */
 @Composable
 private fun SetupGate(onContinue: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
     var ready by remember { mutableStateOf(false) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Palette.bg).systemBarsPadding()) {
@@ -380,13 +380,13 @@ private fun SetupGate(onContinue: () -> Unit, onClose: () -> Unit) {
                 Text("⏰", fontSize = 44.sp)
                 Text("Let's make sure your alarm rings", style = Type.title)
                 Text(
-                    "Turn these on so Revlo can wake you even when the app is closed. You can continue once the required ones are granted.",
+                    "Turn these on so Revlo can wake you even when the app is closed. An alarm can't be saved until every item below is done.",
                     style = Type.body.copy(color = Palette.textMuted),
                 )
                 ReliabilityCard(hideTest = true, onRequiredMet = { ready = it })
             }
             Box(Modifier.padding(Spacing.lg)) {
-                RevloButton(if (ready) "Continue" else "Grant the required permissions", onContinue, enabled = ready)
+                RevloButton(if (ready) "Continue" else "Finish every item above", onContinue, enabled = ready)
             }
         }
     }

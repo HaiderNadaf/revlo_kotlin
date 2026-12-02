@@ -1,3 +1,5 @@
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Properties
 
 plugins {
@@ -25,11 +27,28 @@ android {
         applicationId = "com.haider_oneroot.PushUpAI"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0.0"
+        // Shown in Settings as "v<versionName>". Bump BOTH for every build handed
+        // to a tester: versionName is what they read, versionCode must only go up.
+        versionCode = 9
+        versionName = "7"
+        // When this APK was built, so two builds of the same version can be told apart.
+        buildConfigField(
+            "String", "BUILD_TIME",
+            "\"${SimpleDateFormat("d MMM, h:mm a").format(Date())}\"",
+        )
 
         buildConfigField("String", "SUPABASE_URL", "\"${secret("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${secret("SUPABASE_KEY")}\"")
+    }
+
+    // Name the APK after its version, e.g. Revlo-v7-debug.apk, so a shared file
+    // always says which build it is.
+    applicationVariants.all {
+        val variant = this
+        outputs.all {
+            (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
+                "Revlo-v${variant.versionName}-${variant.buildType.name}.apk"
+        }
     }
 
     buildTypes {

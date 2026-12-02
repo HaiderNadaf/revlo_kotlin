@@ -112,7 +112,7 @@ fun RevloNavHost() {
             graph.settings.clearActiveAlarm()
             return@LaunchedEffect
         }
-        Log.d("RevloNav", "forcing mission ${alarm.mission.key} for alarm $id (was on $route)")
+        Log.i("RevloNav", "forcing mission ${alarm.mission.key} for alarm $id (was on $route)")
         nav.resetTo(Routes.mission(alarm.mission, alarm.id, alarm.goal()))
     }
 

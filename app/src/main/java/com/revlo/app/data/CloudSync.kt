@@ -171,7 +171,7 @@ class CloudSync(
                     put("updated_at", Instant.now().toString())
                 },
             ) { onConflict = "clerk_id" }
-            Log.d(TAG, "saved user data to Supabase")
+            Log.i(TAG, "saved user data to Supabase")
         } catch (e: Exception) {
             Log.w(TAG, "failed to save user data: ${e.message}")
         }
@@ -218,7 +218,7 @@ class CloudSync(
         }
         if (dismissals.isNotEmpty()) alarms.importDismissals(userId, dismissals)
         if (data["onboardingSeen"]?.jsonPrimitive?.booleanOrNull == true) settings.setOnboardingSeen(userId)
-        Log.d(TAG, "restored ${restored.size} alarms and ${dismissals.size} wake-ups from cloud")
+        Log.i(TAG, "restored ${restored.size} alarms and ${dismissals.size} wake-ups from cloud")
     }
 
     private fun JsonObject.str(k: String) = this[k]?.let { if (it is JsonNull) null else it.jsonPrimitive.contentOrNull }

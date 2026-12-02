@@ -21,6 +21,9 @@ import java.time.LocalDateTime
 class AlarmScheduler(private val context: Context) {
     private val am get() = context.getSystemService(AlarmManager::class.java)
 
+    /** Appends a line to the on-device alarm log. */
+    fun log(message: String) = AlarmLog.add(context, message)
+
     fun canScheduleExact(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
 
@@ -47,34 +50,46 @@ class AlarmScheduler(private val context: Context) {
         return if (canScheduleExact()) {
             try {
                 am.setAlarmClock(AlarmManager.AlarmClockInfo(atMillis, showPendingIntent()), operation)
-                Log.d(TAG, "scheduled $id at $atMillis (in ~${(atMillis - System.currentTimeMillis()) / 60000} min)")
+                AlarmLog.add(context, "scheduled $id for ${java.text.SimpleDateFormat("EEE d MMM HH:mm:ss", java.util.Locale.US).format(java.util.Date(atMillis))}")
                 true
             } catch (e: SecurityException) {
-                Log.e(TAG, "exact alarm refused for $id", e)
+                AlarmLog.add(context, "EXACT ALARM REFUSED for $id: ${e.message}")
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
                 false
             }
         } else {
-            Log.w(TAG, "exact alarms not allowed — inexact fallback for $id")
+            AlarmLog.add(context, "exact alarms NOT allowed, inexact fallback for $id")
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, operation)
             false
         }
     }
 
+    /**
+     * True while Android still holds this alarm. A force-stopped app loses its
+     * PendingIntents, so false here (for an alarm we scheduled) means the OS or the
+     * OEM power manager wiped it.
+     */
+    fun isScheduled(id: String): Boolean = PendingIntent.getBroadcast(
+        context, id.hashCode(), fireIntent(id, test = false),
+        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+    ) != null
+
     fun cancel(id: String) {
+        AlarmLog.add(context, "cancelled $id")
         am.cancel(firePendingIntent(id, test = false))
     }
 
-    private fun firePendingIntent(id: String, test: Boolean): PendingIntent {
-        val intent = Intent(context, AlarmReceiver::class.java).apply {
+    private fun fireIntent(id: String, test: Boolean) = Intent(context, AlarmReceiver::class.java).apply {
             action = ACTION_FIRE
             // Unique data per alarm so PendingIntents never collide.
             data = android.net.Uri.parse("revlo://alarm/$id")
             putExtra(EXTRA_ALARM_ID, id)
             putExtra(EXTRA_TEST, test)
-        }
+    }
+
+    private fun firePendingIntent(id: String, test: Boolean): PendingIntent {
         return PendingIntent.getBroadcast(
-            context, id.hashCode(), intent,
+            context, id.hashCode(), fireIntent(id, test),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }

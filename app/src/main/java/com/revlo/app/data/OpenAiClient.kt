@@ -87,7 +87,7 @@ class OpenAiClient {
             if (err == AiError.OK) return@withContext AiResult(content, AiError.OK)
             last = err
             if (err !in RETRYABLE || attempt == MAX_ATTEMPTS) break
-            Log.d(TAG, "retrying after $err (attempt $attempt)")
+            Log.i(TAG, "retrying after $err (attempt $attempt)")
             delay(attempt * 1000L)
         }
         AiResult(null, last)
@@ -217,7 +217,7 @@ class OpenAiClient {
             personVisible = person,
             feedback = o["feedback"]?.jsonPrimitive?.contentOrNull.orEmpty(),
         )
-        Log.d(TAG, "pushup AI labels=$labels → $out")
+        Log.i(TAG, "pushup AI labels=$labels → $out")
         return AiResult(out, AiError.OK)
     }
 

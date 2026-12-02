@@ -149,7 +149,7 @@ fun PushupMission(alarmId: String?, goalArg: Int, onDone: () -> Unit) {
                 }
             }
             val moving = movingPairs(signatures)
-            Log.d("RevloPushup", "captured ${frames.size}/$FRAME_COUNT frames, moving pairs=$moving")
+            Log.i("RevloPushup", "captured ${frames.size}/$FRAME_COUNT frames, moving pairs=$moving")
 
             // Anti-cheat, on the phone: if the picture barely changes, nobody is doing
             // push-ups — score 0 without asking the AI (which can't then invent reps).

@@ -55,6 +55,9 @@ class SettingsStore(private val context: Context) {
     }
     val guest: Flow<Boolean> = ds.data.map { it[kGuest] ?: false }
     val autostartConfirmed: Flow<Boolean> = ds.data.map { it[kAutostartConfirmed] ?: false }
+    private val kVivoPowerConfirmed = booleanPreferencesKey("vivo_power_confirmed")
+    val vivoPowerConfirmed: Flow<Boolean> = ds.data.map { it[kVivoPowerConfirmed] ?: false }
+    suspend fun setVivoPowerConfirmed() = ds.edit { it[kVivoPowerConfirmed] = true }
 
     fun onboardingSeen(owner: String): Flow<Boolean> = ds.data.map { it[kOnboarding(owner)] ?: false }
 

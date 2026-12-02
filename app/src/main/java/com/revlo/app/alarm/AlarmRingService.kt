@@ -73,6 +73,7 @@ class AlarmRingService : Service() {
             stopSelf(); return START_NOT_STICKY
         }
         val test = intent.getBooleanExtra(AlarmScheduler.EXTRA_TEST, false)
+        AlarmLog.add(this, "ring service start for $alarmId (test=$test)")
 
         ensureChannel(this)
 
@@ -124,7 +125,7 @@ class AlarmRingService : Service() {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                             .putExtra(MainActivity.EXTRA_ALARM_ID, alarmId),
                     )
-                    Log.d(TAG, "opened mission directly (overlay permission)")
+                    Log.i(TAG, "opened mission directly (overlay permission)")
                 } catch (e: Exception) {
                     Log.w(TAG, "direct launch failed; relying on full-screen notification", e)
                 }
@@ -210,10 +211,10 @@ class AlarmRingService : Service() {
                     prepare()
                     start()
                 }
-                Log.d(TAG, "ringing with $uri at alarm volume $max/$max")
+                AlarmLog.add(this@AlarmRingService, "RINGING (sound started, volume $max/$max)")
                 break
             } catch (e: Exception) {
-                Log.e(TAG, "could not play $uri", e)
+                AlarmLog.add(this@AlarmRingService, "sound FAILED for $uri: ${e.message}")
                 player?.release()
                 player = null
             }

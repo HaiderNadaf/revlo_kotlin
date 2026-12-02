@@ -15,7 +15,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(AlarmScheduler.EXTRA_ALARM_ID) ?: return
         val test = intent.getBooleanExtra(AlarmScheduler.EXTRA_TEST, false)
-        Log.d(TAG, "alarm fired id=$id test=$test")
+        AlarmLog.add(context, "RECEIVED alarm $id (test=$test)")
         // Exact-alarm broadcasts are allowed to start a foreground service from the background.
         AlarmRingService.start(context, id, test)
     }
@@ -29,7 +29,7 @@ class AlarmReceiver : BroadcastReceiver() {
  */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        Log.d(AlarmReceiver.TAG, "reschedule trigger: ${intent.action}")
+        AlarmLog.add(context, "reschedule trigger: ${intent.action}")
         val pending = goAsync()
         val graph = (context.applicationContext as RevloApp).graph
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

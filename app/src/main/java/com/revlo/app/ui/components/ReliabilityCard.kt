@@ -26,6 +26,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,12 +69,18 @@ fun ReliabilityCard(hideTest: Boolean = false, onRequiredMet: (Boolean) -> Unit 
     val graph = LocalGraph.current
     var diag by remember { mutableStateOf(Reliability.diagnostics(context)) }
     var showTest by remember { mutableStateOf(false) }
-    var showManualAutostart by remember { mutableStateOf(false) }
+    // Settings no app can read (OEM-only). The user confirms them by hand.
+    val autostartConfirmed by graph.settings.autostartConfirmed.collectAsState(initial = false)
+    val vivoPowerConfirmed by graph.settings.vivoPowerConfirmed.collectAsState(initial = false)
+    var confirmKey by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     val latestOnMet by rememberUpdatedState(onRequiredMet)
 
     fun refresh() { diag = Reliability.diagnostics(context) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
-    LaunchedEffect(diag) { latestOnMet(diag.requiredMet) }
+    val allMet = diag.requiredMet &&
+        (!diag.hasOemAutostart || autostartConfirmed) && (!Reliability.needsBackgroundPower() || vivoPowerConfirmed)
+    LaunchedEffect(allMet) { latestOnMet(allMet) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (!granted) Reliability.openNotificationSettings(context)
@@ -97,12 +107,17 @@ fun ReliabilityCard(hideTest: Boolean = false, onRequiredMet: (Boolean) -> Unit 
             Reliability.openBatterySettings(context)
         })
         if (diag.hasOemAutostart) {
-            add(ReliabilityRow("autostart", "Autostart (recommended)", "Makes alarms ring after the app is closed or swiped away.", false, false) {
-                if (!Reliability.openAutostartSettings(context)) showManualAutostart = true
+            add(ReliabilityRow("autostart", "Autostart", "Makes alarms ring after the app is closed or swiped away.", autostartConfirmed, true) {
+                confirmKey = "autostart"
+            })
+        }
+        if (Reliability.needsBackgroundPower()) {
+            add(ReliabilityRow("vivopower", "Background power", "${Reliability.manufacturerLabel()} phones stop Revlo a few minutes after you close it unless this is allowed. Without it alarms will NOT ring.", vivoPowerConfirmed, true) {
+                confirmKey = "vivopower"
             })
         }
     }
-    val allGood = diag.requiredMet && !diag.hasOemAutostart
+    val allGood = allMet
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Eyebrow("Alarm reliability")
@@ -164,17 +179,35 @@ fun ReliabilityCard(hideTest: Boolean = false, onRequiredMet: (Boolean) -> Unit 
             dismissButton = { TextButton({ showTest = false }) { Text("Cancel") } },
         )
     }
-    if (showManualAutostart) {
+    // Autostart / Vivo background power: the phone will not tell us their state, so
+    // the user opens the screen, turns it on, and confirms here.
+    confirmKey?.let { key ->
+        val vivo = key == "vivopower"
         AlertDialog(
-            onDismissRequest = { showManualAutostart = false },
-            title = { Text("Enable Autostart manually") },
+            onDismissRequest = { confirmKey = null },
+            title = { Text(if (vivo) "Allow background power" else "Turn on Autostart") },
             text = {
                 Text(
-                    "We couldn't open the Autostart screen directly. Open your ${Reliability.manufacturerLabel()} " +
-                        "Settings → Apps → Revlo → Autostart (or the phone's Security / Phone Manager app) and turn Autostart ON for Revlo.",
+                    // Steps come from the per-brand table in Reliability (Xiaomi, Oppo,
+                    // Samsung, Vivo, …) so every phone gets its own path.
+                    if (vivo) "On your ${Reliability.manufacturerLabel()} phone:\n\n" +
+                        "${Reliability.backgroundPowerSteps()}\n\n" +
+                        "Tap Open settings to go there, then come back and tap \"I've turned it on\".\n\n" +
+                        "Without this your phone stops Revlo a few minutes after you close it and the alarm will not ring."
+                    else "On your ${Reliability.manufacturerLabel()} phone:\n\n" +
+                        "${Reliability.autostartSteps()}\n\n" +
+                        "Tap Open settings to go there, then come back and tap \"I've turned it on\".",
                 )
             },
-            confirmButton = { TextButton({ showManualAutostart = false }) { Text("OK") } },
+            confirmButton = {
+                TextButton({
+                    confirmKey = null
+                    scope.launch { if (vivo) graph.settings.setVivoPowerConfirmed() else graph.settings.setAutostartConfirmed() }
+                }) { Text("I've turned it on") }
+            },
+            dismissButton = {
+                TextButton({ if (vivo) Reliability.openBackgroundPowerSettings(context) else Reliability.openAutostartSettings(context) }) { Text("Open settings") }
+            },
         )
     }
 }
@@ -208,3 +241,15 @@ private fun StatusRow(icon: ImageVector, tint: androidx.compose.ui.graphics.Colo
     }
 }
 
+
+/**
+ * True only when EVERY Alarm reliability item is done: the permissions Android
+ * can report, plus the OEM settings the user has confirmed by hand. Alarms can't
+ * be saved or switched on until this is true.
+ */
+suspend fun allReliabilityMet(context: android.content.Context, settings: com.revlo.app.data.SettingsStore): Boolean {
+    val d = Reliability.diagnostics(context)
+    return d.requiredMet &&
+        (!d.hasOemAutostart || settings.autostartConfirmed.first()) &&
+        (!Reliability.needsBackgroundPower() || settings.vivoPowerConfirmed.first())
+}

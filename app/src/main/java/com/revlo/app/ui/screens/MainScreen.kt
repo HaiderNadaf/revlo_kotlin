@@ -78,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.revlo.app.alarm.Reliability
 import com.revlo.app.data.Alarm
 import com.revlo.app.data.Stats
 import com.revlo.app.data.WEEKDAYS
@@ -92,6 +93,7 @@ import com.revlo.app.ui.LocalGraph
 import com.revlo.app.ui.components.ButtonVariant
 import com.revlo.app.ui.components.Eyebrow
 import com.revlo.app.ui.components.ReliabilityCard
+import com.revlo.app.ui.components.allReliabilityMet
 import com.revlo.app.ui.components.RevloButton
 import com.revlo.app.ui.components.RevloCard
 import com.revlo.app.ui.components.StatTile
@@ -285,6 +287,16 @@ private fun InfoCol(icon: ImageVector, value: String, label: String, modifier: M
 @Composable
 private fun AlarmsTab(onEdit: (String?) -> Unit) {
     val graph = LocalGraph.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var needOverlay by remember { mutableStateOf(false) }
+    if (needOverlay) {
+        AlertDialog(
+            onDismissRequest = { needOverlay = false },
+            title = { Text("Finish Alarm reliability first") },
+            text = { Text("Open the Settings tab and complete every item under Alarm reliability. An alarm can't be switched on until they are all done, or it may not ring.") },
+            confirmButton = { TextButton({ needOverlay = false }) { Text("OK") } },
+        )
+    }
     val scope = rememberCoroutineScope()
     val alarms by graph.alarmRepository.alarms.collectAsState()
 
@@ -306,7 +318,13 @@ private fun AlarmsTab(onEdit: (String?) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 items(alarms, key = { it.id }) { alarm ->
-                    AlarmRow(alarm, onClick = { onEdit(alarm.id) }, onToggle = { scope.launch { graph.alarmRepository.toggle(alarm.id) } })
+                    AlarmRow(alarm, onClick = { onEdit(alarm.id) }, onToggle = {
+                        // Switching an alarm ON needs every Alarm reliability item done.
+                        scope.launch {
+                            if (!alarm.enabled && !allReliabilityMet(context, graph.settings)) needOverlay = true
+                            else graph.alarmRepository.toggle(alarm.id)
+                        }
+                    })
                 }
             }
         }
@@ -423,6 +441,13 @@ private fun SettingsTab() {
         Spacer(Modifier.height(Spacing.sm))
         RevloButton("Sign out", { confirmSignOut = true }, variant = ButtonVariant.Secondary)
         RevloButton("Clear history", { confirmReset = true }, variant = ButtonVariant.Ghost)
+        // Which build is on this phone.
+        Text(
+            "Revlo v${com.revlo.app.BuildConfig.VERSION_NAME} · built ${com.revlo.app.BuildConfig.BUILD_TIME}",
+            style = Type.caption,
+            modifier = Modifier.fillMaxWidth(),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
         Spacer(Modifier.height(Spacing.xl))
     }
 

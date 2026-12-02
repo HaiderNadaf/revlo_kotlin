@@ -68,17 +68,34 @@ class AlarmRepository(
         val last = settings.lastScheduledOwner()
         if (last != null && last != owner) {
             dao.all(last).forEach { scheduler.cancel(it.id) }
-            Log.d(TAG, "owner changed $last → $owner: cancelled previous owner's alarms")
+            Log.i(TAG, "owner changed $last → $owner: cancelled previous owner's alarms")
         }
         settings.setLastScheduledOwner(owner)
+
+        // Diagnostic: before re-registering, note which alarms Android had LOST since
+        // we scheduled them. A lost alarm means the app was force-stopped (typically
+        // by an OEM power manager) — the reason an alarm "didn't ring".
+        if (last == owner) {
+            val enabled = dao.all(owner).filter { it.enabled }
+            val lost = enabled.filterNot { scheduler.isScheduled(it.id) }
+            scheduler.log(
+                if (lost.isEmpty()) "app start: Android still held all ${enabled.size} alarms"
+                else "app start: Android had LOST ${lost.size}/${enabled.size} alarms (app was force-stopped) → re-registering",
+            )
+        }
         rescheduleAll(owner)
     }
+
+    /** True while this owner has at least one enabled alarm (drives the guard service). */
+    val hasEnabledAlarm: Flow<Boolean> = ownerState
+        .flatMapLatest { o -> if (o == null) kotlinx.coroutines.flow.emptyFlow() else dao.observe(o).map { l -> l.any { it.enabled } } }
+        .distinctUntilChanged()
 
     /** Re-registers every enabled alarm for an owner (stable ids → no duplicates). */
     suspend fun rescheduleAll(owner: String) {
         val list = dao.all(owner).map { it.toModel() }
         list.forEach { if (it.enabled) scheduler.schedule(it) else scheduler.cancel(it.id) }
-        Log.d(TAG, "rescheduled ${list.count { it.enabled }}/${list.size} alarms for $owner")
+        Log.i(TAG, "rescheduled ${list.count { it.enabled }}/${list.size} alarms for $owner")
     }
 
     private fun requireOwner(): String = ownerState.value ?: GUEST_ID

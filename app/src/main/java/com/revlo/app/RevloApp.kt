@@ -1,7 +1,10 @@
 package com.revlo.app
 
 import android.app.Application
+import com.revlo.app.alarm.AlarmGuardService
+import com.revlo.app.alarm.AlarmLog
 import com.revlo.app.alarm.AlarmRingService
+import kotlinx.coroutines.launch
 import com.revlo.app.alarm.AlarmScheduler
 import com.revlo.app.data.AlarmRepository
 import com.revlo.app.data.AuthRepository
@@ -26,6 +29,11 @@ class RevloApp : Application() {
         graph = AppGraph(this)
         AlarmRingService.ensureChannel(this)
         graph.cloudSync.start()
+        AlarmLog.add(this, "process started")
+        // Keep the process alive (quiet foreground service) while any alarm is on.
+        graph.scope.launch {
+            graph.alarmRepository.hasEnabledAlarm.collect { AlarmGuardService.sync(this@RevloApp, it) }
+        }
     }
 }
 

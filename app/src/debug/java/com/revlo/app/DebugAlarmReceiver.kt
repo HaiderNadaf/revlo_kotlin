@@ -31,6 +31,14 @@ class DebugAlarmReceiver : BroadcastReceiver() {
         val graph = (context.applicationContext as RevloApp).graph
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                if (intent.getBooleanExtra("stop", false)) {
+                    // Clean up after a test: silence, release the app, delete the test alarm.
+                    AlarmRingService.stop(context)
+                    graph.settings.clearActiveAlarm()
+                    Mission.entries.forEach { graph.alarmRepository.delete("debug-${it.key}") }
+                    Log.i("RevloDebug", "debug alarms stopped and removed")
+                    return@launch
+                }
                 val alarm = Alarm(
                     id = id, hour = 6, minute = 0, days = setOf(1, 2, 3, 4, 5), enabled = true,
                     label = "Debug ${mission.label}", mission = mission, difficulty = Difficulty.EASY,
@@ -42,10 +50,10 @@ class DebugAlarmReceiver : BroadcastReceiver() {
                     val real = alarm.copy(hour = at.hour, minute = at.minute, days = emptySet())
                     graph.db.alarms().upsert(real.toEntity(GUEST_ID))
                     val exact = graph.scheduler.schedule(real)
-                    Log.d("RevloDebug", "scheduled $id for ${at.hour}:${at.minute} exact=$exact")
+                    Log.i("RevloDebug", "scheduled $id for ${at.hour}:${at.minute} exact=$exact")
                 } else {
                     graph.db.alarms().upsert(alarm.toEntity(GUEST_ID))
-                    Log.d("RevloDebug", "firing debug alarm $id")
+                    Log.i("RevloDebug", "firing debug alarm $id")
                     AlarmRingService.start(context, id, test = false)
                 }
             } finally {
