@@ -10,3 +10,7 @@
 .cxx/
 *.keystore
 *.jks
+
+# Release signing (kept outside the repo, but never commit it if copied in)
+keystore.properties
+

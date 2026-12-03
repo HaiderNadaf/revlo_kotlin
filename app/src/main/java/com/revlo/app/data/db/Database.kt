@@ -172,6 +172,9 @@ interface AlarmDao {
 
     @Query("SELECT COUNT(*) FROM alarms WHERE ownerId = :owner")
     suspend fun count(owner: String): Int
+
+    @Query("DELETE FROM alarms WHERE ownerId = :owner")
+    suspend fun deleteAll(owner: String)
 }
 
 @Dao

@@ -5,10 +5,12 @@ import com.revlo.app.R
 
 /** The dismissal mission. `key` matches the strings the Expo app stored/synced. */
 enum class Mission(val key: String, val label: String, val copy: String) {
-    PUSHUP("pushup", "Push-ups", "Camera watches you. AI counts the reps."),
+    PUSHUP("pushup", "Push-ups", "Camera counts each rep live. Works offline."),
+    SQUAT("squat", "Squats", "Camera counts each squat live. Works offline."),
     WALK("walk", "Walk", "Take steps to dismiss."),
     SCAN("scan", "Object scan", "Photograph something to dismiss."),
-    SEARCH("search", "Item search", "Look something up to dismiss.");
+    SEARCH("search", "Item search", "Look something up to dismiss."),
+    MATH("math", "Math", "Solve sums to dismiss. No camera, works offline.");
 
     companion object {
         fun from(key: String?): Mission = entries.firstOrNull { it.key == key } ?: PUSHUP
@@ -16,10 +18,18 @@ enum class Mission(val key: String, val label: String, val copy: String) {
 }
 
 /** How hard the mission is — sets the rep/step goal. */
-enum class Difficulty(val key: String, val label: String, val pushups: Int, val steps: Int) {
-    EASY("easy", "Easy", 5, 20),
-    MEDIUM("medium", "Medium", 10, 40),
-    HARD("hard", "Hard", 20, 80);
+enum class Difficulty(
+    val key: String,
+    val label: String,
+    val pushups: Int,
+    val steps: Int,
+    val squats: Int,
+    /** Math problems to solve. */
+    val sums: Int,
+) {
+    EASY("easy", "Easy", 5, 20, 10, 3),
+    MEDIUM("medium", "Medium", 10, 40, 15, 4),
+    HARD("hard", "Hard", 20, 80, 25, 5);
 
     companion object {
         fun from(key: String?): Difficulty = entries.firstOrNull { it.key == key } ?: MEDIUM

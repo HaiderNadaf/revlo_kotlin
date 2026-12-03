@@ -381,6 +381,9 @@ private fun SettingsTab() {
     val stats by remember { graph.history.stats(graph.alarmRepository.dismissals) }.collectAsState(initial = Stats())
     var confirmSignOut by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.md),
@@ -441,6 +444,14 @@ private fun SettingsTab() {
         Spacer(Modifier.height(Spacing.sm))
         RevloButton("Sign out", { confirmSignOut = true }, variant = ButtonVariant.Secondary)
         RevloButton("Clear history", { confirmReset = true }, variant = ButtonVariant.Ghost)
+        if (auth.user != null) {
+            Text(
+                if (deleting) "Deleting account…" else "Delete account",
+                style = Type.body.copy(fontWeight = FontWeight.Bold, color = Palette.danger),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !deleting) { confirmDelete = true }.padding(Spacing.md),
+            )
+        }
         // Which build is on this phone.
         Text(
             "Revlo v${com.revlo.app.BuildConfig.VERSION_NAME} · built ${com.revlo.app.BuildConfig.BUILD_TIME}",
@@ -458,6 +469,46 @@ private fun SettingsTab() {
             text = { Text("Your alarms and history stay on this device.") },
             confirmButton = { TextButton({ confirmSignOut = false; scope.launch { graph.auth.signOut() } }) { Text("Sign out", color = Palette.danger) } },
             dismissButton = { TextButton({ confirmSignOut = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete your account?") },
+            text = {
+                Text(
+                    "This permanently deletes your Revlo account, your alarms, your wake-up and mission history, " +
+                        "and your cloud backup. It can't be undone.",
+                )
+            },
+            confirmButton = {
+                TextButton({
+                    confirmDelete = false
+                    deleting = true
+                    scope.launch {
+                        val owner = auth.userId
+                        val error = graph.auth.deleteAccount()
+                        if (error == null && owner != null) {
+                            // Server side is gone — now remove this phone's copy and sign out.
+                            graph.alarmRepository.eraseOwner(owner)
+                            graph.history.eraseOwner(owner)
+                            graph.settings.clearActiveAlarm()
+                            graph.auth.signOut()
+                        }
+                        deleteError = error
+                        deleting = false
+                    }
+                }) { Text("Delete", color = Palette.danger) }
+            },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+    deleteError?.let { msg ->
+        AlertDialog(
+            onDismissRequest = { deleteError = null },
+            title = { Text("Account not deleted") },
+            text = { Text(msg) },
+            confirmButton = { TextButton({ deleteError = null }) { Text("OK") } },
         )
     }
     if (confirmReset) {

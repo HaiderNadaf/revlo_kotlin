@@ -54,6 +54,7 @@ import com.revlo.app.data.Alarm
 import com.revlo.app.data.Mission
 import com.revlo.app.data.aiErrorMessage
 import com.revlo.app.ui.LocalGraph
+import com.revlo.app.ui.components.ButtonVariant
 import com.revlo.app.ui.components.ErrorCard
 import com.revlo.app.ui.components.Eyebrow
 import com.revlo.app.ui.components.FactGrid
@@ -73,7 +74,7 @@ private val SUGGESTIONS = listOf("Banana", "Chicken breast 200g", "Push-up", "Gr
 /** Item search: look anything up; one successful AI answer dismisses. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchMission(alarmId: String?, onDone: () -> Unit) {
+fun SearchMission(alarmId: String?, onDone: () -> Unit, onOfflineFallback: () -> Unit = {}) {
     val graph = LocalGraph.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -119,7 +120,15 @@ fun SearchMission(alarmId: String?, onDone: () -> Unit) {
         } else {
             MissionHeader("ITEM SEARCH", "Macros and facts")
         }
-        if (!online) OfflineNotice()
+        if (!online) {
+            OfflineNotice()
+            // An alarm must always be stoppable: offer an offline mission instead.
+            if (isDismissal && !dismissed) {
+                Box(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs)) {
+                    RevloButton("No internet? Solve math instead", onOfflineFallback, variant = ButtonVariant.Secondary)
+                }
+            }
+        }
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Spacing.lg, vertical = Spacing.sm),

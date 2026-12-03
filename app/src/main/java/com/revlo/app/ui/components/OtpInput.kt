@@ -28,9 +28,18 @@ import com.revlo.app.ui.theme.Radius
 import com.revlo.app.ui.theme.Spacing
 import com.revlo.app.ui.theme.Type
 
-const val OTP_LENGTH = 6
+/**
+ * Supabase's email-code length is a dashboard setting (6–10, default often 8),
+ * so the app accepts any length in this range instead of assuming one.
+ */
+const val OTP_MIN = 6
+const val OTP_MAX = 8
 
-/** Six digit boxes backed by one hidden text field. Calls onComplete at 6 digits. */
+/**
+ * Digit boxes backed by one hidden text field. Shows 6 boxes and grows to 8 as
+ * digits are typed. Calls onComplete automatically only at the maximum length;
+ * shorter codes are submitted with the Verify button.
+ */
 @Composable
 fun OtpInput(value: String, onChange: (String) -> Unit, onComplete: (String) -> Unit, error: Boolean, enabled: Boolean) {
     val focus = remember { FocusRequester() }
@@ -39,9 +48,9 @@ fun OtpInput(value: String, onChange: (String) -> Unit, onComplete: (String) -> 
     BasicTextField(
         value = value,
         onValueChange = { raw ->
-            val digits = raw.filter(Char::isDigit).take(OTP_LENGTH)
+            val digits = raw.filter(Char::isDigit).take(OTP_MAX)
             onChange(digits)
-            if (digits.length == OTP_LENGTH) onComplete(digits)
+            if (digits.length == OTP_MAX) onComplete(digits)
         },
         enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -51,7 +60,7 @@ fun OtpInput(value: String, onChange: (String) -> Unit, onComplete: (String) -> 
             // The real input is composed but invisible; the boxes draw the digits.
             Box(Modifier.size(1.dp).alpha(0f)) { inner() }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                repeat(OTP_LENGTH) { i ->
+                repeat((value.length + 1).coerceIn(OTP_MIN, OTP_MAX)) { i ->
                     val ch = value.getOrNull(i)?.toString().orEmpty()
                     val active = i == value.length
                     Box(

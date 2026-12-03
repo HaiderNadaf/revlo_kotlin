@@ -18,6 +18,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.revlo.app.alarm.AlarmRingService
+import com.revlo.app.data.Difficulty
 import com.revlo.app.data.Mission
 import com.revlo.app.data.goal
 import com.revlo.app.ui.LocalGraph
@@ -29,7 +30,9 @@ import com.revlo.app.ui.screens.SignInScreen
 import com.revlo.app.ui.screens.SignUpScreen
 import com.revlo.app.ui.screens.SplashScreen
 import com.revlo.app.ui.screens.WelcomeScreen
+import com.revlo.app.ui.screens.missions.MathMission
 import com.revlo.app.ui.screens.missions.PushupMission
+import com.revlo.app.ui.screens.missions.SquatMission
 import com.revlo.app.ui.screens.missions.ScanMission
 import com.revlo.app.ui.screens.missions.SearchMission
 import com.revlo.app.ui.screens.missions.WalkMission
@@ -44,11 +47,11 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
     const val EDIT = "edit?id={id}"
-    const val MISSION = "mission/{type}?alarmId={alarmId}&goal={goal}"
+    const val MISSION = "mission/{type}?alarmId={alarmId}&goal={goal}&diff={diff}"
 
     fun edit(id: String? = null) = if (id == null) "edit" else "edit?id=$id"
-    fun mission(type: Mission, alarmId: String?, goal: Int) =
-        "mission/${type.key}?alarmId=${alarmId.orEmpty()}&goal=$goal"
+    fun mission(type: Mission, alarmId: String?, goal: Int, difficulty: Difficulty? = null) =
+        "mission/${type.key}?alarmId=${alarmId.orEmpty()}&goal=$goal&diff=${difficulty?.key.orEmpty()}"
 
     val AUTH = setOf(WELCOME, SIGN_IN, SIGN_UP, FORGOT)
 }
@@ -149,17 +152,26 @@ fun RevloNavHost() {
                 navArgument("type") { type = NavType.StringType },
                 navArgument("alarmId") { type = NavType.StringType; defaultValue = "" },
                 navArgument("goal") { type = NavType.IntType; defaultValue = 0 },
+                navArgument("diff") { type = NavType.StringType; defaultValue = "" },
             ),
         ) { entry ->
             val type = Mission.from(entry.arguments?.getString("type"))
             val alarmId = entry.arguments?.getString("alarmId")?.takeIf { it.isNotBlank() }
             val goal = entry.arguments?.getInt("goal") ?: 0
+            val difficulty = entry.arguments?.getString("diff")?.takeIf { it.isNotBlank() }?.let { Difficulty.from(it) }
             val done = { nav.resetTo(Routes.MAIN) }
+            // No internet for an AI mission: switch to Math (Hard) for the same alarm,
+            // so nobody is stuck with an alarm they cannot turn off.
+            val offlineFallback = {
+                nav.resetTo(Routes.mission(Mission.MATH, alarmId, Difficulty.HARD.sums, Difficulty.HARD))
+            }
             when (type) {
                 Mission.PUSHUP -> PushupMission(alarmId, goal, onDone = done)
+                Mission.SQUAT -> SquatMission(alarmId, goal, onDone = done)
                 Mission.WALK -> WalkMission(alarmId, goal, onDone = done)
-                Mission.SCAN -> ScanMission(alarmId, onDone = done)
-                Mission.SEARCH -> SearchMission(alarmId, onDone = done)
+                Mission.MATH -> MathMission(alarmId, goal, difficulty, onDone = done)
+                Mission.SCAN -> ScanMission(alarmId, onDone = done, onOfflineFallback = offlineFallback)
+                Mission.SEARCH -> SearchMission(alarmId, onDone = done, onOfflineFallback = offlineFallback)
             }
         }
     }

@@ -58,7 +58,7 @@ import com.revlo.app.ui.components.ButtonVariant
 import com.revlo.app.ui.components.ErrorCard
 import com.revlo.app.ui.components.InkBadge
 import com.revlo.app.ui.components.NoticeCard
-import com.revlo.app.ui.components.OTP_LENGTH
+import com.revlo.app.ui.components.OTP_MIN
 import com.revlo.app.ui.components.OtpInput
 import com.revlo.app.ui.components.RevloButton
 import com.revlo.app.ui.components.RevloTextField
@@ -324,8 +324,8 @@ fun ForgotScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 ForgotStep.PASSWORD -> "New password"
             },
             sub = when (step) {
-                ForgotStep.EMAIL -> "Enter your email and we'll send a 6-digit code."
-                ForgotStep.OTP -> "We sent a $OTP_LENGTH-digit code to $email."
+                ForgotStep.EMAIL -> "Enter your email and we'll send you a code."
+                ForgotStep.OTP -> "We sent a code to $email. Enter all of its digits."
                 ForgotStep.PASSWORD -> "Choose a new password for your account."
             },
         )
@@ -343,7 +343,7 @@ fun ForgotScreen(onBack: () -> Unit, onDone: () -> Unit) {
                 ForgotStep.OTP -> {
                     OtpInput(code, { code = it; error = null }, ::verify, error = error != null, enabled = !loading)
                     error?.let { ErrorCard(it) }
-                    RevloButton("Verify", { verify(code) }, loading = loading, enabled = code.length == OTP_LENGTH)
+                    RevloButton("Verify", { verify(code) }, loading = loading, enabled = code.length >= OTP_MIN)
                     Text(
                         "Resend code",
                         style = Type.label.copy(color = Palette.textMuted),

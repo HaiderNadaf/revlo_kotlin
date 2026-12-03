@@ -28,6 +28,8 @@ import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SportsGymnastics
+import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,6 +61,8 @@ fun Mission.icon(): ImageVector = when (this) {
     Mission.WALK -> Icons.AutoMirrored.Rounded.DirectionsWalk
     Mission.SCAN -> Icons.Rounded.CenterFocusStrong
     Mission.SEARCH -> Icons.Rounded.Search
+    Mission.SQUAT -> Icons.Rounded.SportsGymnastics
+    Mission.MATH -> Icons.Rounded.Calculate
 }
 
 private fun AlarmSound.icon(): ImageVector = when (this) {

@@ -164,6 +164,13 @@ class AlarmRepository(
 
     suspend fun clearDismissals() = historyDao.clearDismissals(requireOwner())
 
+    /** Account deletion: cancel every alarm this owner has with Android and erase them locally. */
+    suspend fun eraseOwner(owner: String) {
+        dao.all(owner).forEach { scheduler.cancel(it.id) }
+        dao.deleteAll(owner)
+        historyDao.clearDismissals(owner)
+    }
+
     /** Restores alarms from a cloud backup (only used when this owner has none locally). */
     suspend fun importAlarms(owner: String, list: List<Alarm>) {
         list.forEach { dao.upsert(it.toEntity(owner)) }
@@ -216,8 +223,10 @@ class HistoryRepository(
         dao.insertSearch(SearchEntity(ownerId = owner(), date = date, query = query, title = title, detail = detail, factsJson = factsToJson(facts)))
 
     /** Wipes logged missions (not alarms). */
-    suspend fun reset() {
-        val o = owner()
+    suspend fun reset() = eraseOwner(owner())
+
+    /** Wipes one owner's logged missions (used by Clear history and account deletion). */
+    suspend fun eraseOwner(o: String) {
         dao.clearPushups(o); dao.clearWalks(o); dao.clearScans(o); dao.clearSearches(o)
     }
 

@@ -17,20 +17,26 @@ val localProps = Properties().apply {
 }
 fun secret(name: String): String = localProps.getProperty(name) ?: System.getenv(name) ?: ""
 
+// Release signing key — kept OUTSIDE the Git project (push-App/revlo-signing).
+// Missing on build servers, so only debug builds are made there.
+val signingProps = Properties().apply {
+    val f = rootProject.file("../../revlo-signing/keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.revlo.app"
     compileSdk = 35
 
     defaultConfig {
-        // Same id as the Expo build, so this app replaces it on a device when
-        // signed with the same key.
-        applicationId = "com.haider_oneroot.PushUpAI"
+        // Permanent Play Store id. Cannot change after the first upload to Play Console.
+        applicationId = "com.haidernadaf.revlo"
         minSdk = 26
         targetSdk = 35
         // Shown in Settings as "v<versionName>". Bump BOTH for every build handed
         // to a tester: versionName is what they read, versionCode must only go up.
-        versionCode = 9
-        versionName = "7"
+        versionCode = 14
+        versionName = "12"
         // When this APK was built, so two builds of the same version can be told apart.
         buildConfigField(
             "String", "BUILD_TIME",
@@ -39,6 +45,10 @@ android {
 
         buildConfigField("String", "SUPABASE_URL", "\"${secret("SUPABASE_URL")}\"")
         buildConfigField("String", "SUPABASE_KEY", "\"${secret("SUPABASE_KEY")}\"")
+
+        // Real phones are ARM. Leaving out x86/x86_64 (emulators only) roughly halves
+        // the APK, since the pose-detection library ships native code per processor type.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     // Name the APK after its version, e.g. Revlo-v7-debug.apk, so a shared file
@@ -51,8 +61,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (signingProps.getProperty("storeFile") != null) {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -102,6 +124,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:1.4.1")
     implementation("androidx.camera:camera-lifecycle:1.4.1")
     implementation("androidx.camera:camera-view:1.4.1")
+
+    // On-device body pose detection: counts push-ups live, offline, with no AI cost.
+    implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
 
     // Supabase (auth + cloud sync) and HTTP
     implementation(platform("io.github.jan-tennert.supabase:bom:3.0.3"))

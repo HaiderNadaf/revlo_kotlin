@@ -22,6 +22,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 
 const val GUEST_ID = "local-guest"
 
@@ -127,6 +134,39 @@ class AuthRepository(
         settings.setGuest(false)
         runCatching { supabase.auth.signOut() }
         settings.clearUser()
+    }
+
+    /**
+     * Permanently deletes the signed-in account and its cloud data, via the
+     * `delete-account` Edge Function (only a server can delete a login). Returns
+     * null on success, or a short user-facing error. The caller wipes the phone's
+     * copy and signs out afterwards.
+     */
+    suspend fun deleteAccount(): String? = withContext(Dispatchers.IO) {
+        if (!hasSupabase) return@withContext "Accounts aren't set up in this build."
+        val token = runCatching { supabase.auth.currentAccessTokenOrNull() }.getOrNull()
+            ?: return@withContext "Your session has expired. Log in again, then delete your account."
+        val request = Request.Builder()
+            .url("${BuildConfig.SUPABASE_URL}/functions/v1/delete-account")
+            .post("{}".toRequestBody("application/json".toMediaType()))
+            .header("Authorization", "Bearer $token")
+            .header("apikey", BuildConfig.SUPABASE_KEY)
+            .build()
+        try {
+            OkHttpClient.Builder().callTimeout(30, TimeUnit.SECONDS).build().newCall(request).execute().use { res ->
+                when {
+                    res.isSuccessful -> null
+                    res.code == 401 -> "Your session has expired. Log in again, then delete your account."
+                    res.code == 404 -> "Account deletion isn't available yet. Email us and we'll delete it for you."
+                    else -> {
+                        Log.w("RevloAuth", "delete-account ${res.code}: ${res.body?.string()?.take(200)}")
+                        "Couldn't delete your account. Please try again."
+                    }
+                }
+            }
+        } catch (e: IOException) {
+            if (!network.isOnline()) "No internet. Connect and try again." else "Can't reach the server right now. Please try again."
+        }
     }
 
     private suspend fun runAuth(block: suspend () -> Unit): String? = try {

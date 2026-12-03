@@ -28,7 +28,9 @@ fun todayIndex(): Int = LocalDate.now().dayOfWeek.toIndex()
 /** The goal the user must hit to dismiss. Search and scan are single-shot. */
 fun missionGoal(mission: Mission, difficulty: Difficulty): Int = when (mission) {
     Mission.PUSHUP -> difficulty.pushups
+    Mission.SQUAT -> difficulty.squats
     Mission.WALK -> difficulty.steps
+    Mission.MATH -> difficulty.sums
     else -> 1
 }
 
@@ -36,7 +38,9 @@ fun Alarm.goal(): Int = missionGoal(mission, difficulty)
 
 fun goalLabel(mission: Mission, difficulty: Difficulty): String = when (mission) {
     Mission.PUSHUP -> "${difficulty.pushups} reps"
+    Mission.SQUAT -> "${difficulty.squats} squats"
     Mission.WALK -> "${difficulty.steps} steps"
+    Mission.MATH -> "${difficulty.sums} sums"
     else -> "one result"
 }
 
